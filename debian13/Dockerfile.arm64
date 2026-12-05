@@ -1,0 +1,13 @@
+FROM --platform=linux/arm64 debian:trixie
+
+ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
+    printf 'Types: deb deb-src\nURIs: http://deb.debian.org/debian\nSuites: trixie-backports\nComponents: main contrib non-free non-free-firmware\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' \
+      > /etc/apt/sources.list.d/backports.sources && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+      ca-certificates curl git patch quilt \
+      build-essential pkgconf debhelper devscripts dpkg-dev fakeroot \
+      meson ninja-build python3 xz-utils zstd && \
+    rm -rf /var/lib/apt/lists/*

@@ -1,3 +1,11 @@
+> [!NOTE]
+> **Debian 13 (`trixie`) arm64 移植分支**：本分支基于上游 [yzddmr6/onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline) 构建，提供 OnePlus Pad 2 Pro (`erhai`) 的 Debian 13 桌面镜像与构建脚本。
+> - 安装建议：[debian13/INSTALL.md](debian13/INSTALL.md)（[English](debian13/INSTALL.en.md)）
+> - 相对上游的改动与发布说明：[debian13/RELEASE_NOTES.md](debian13/RELEASE_NOTES.md)
+> - GitHub Actions 构建配置：[.github/workflows/build-debian13.yml](.github/workflows/build-debian13.yml)
+>
+> 以下保留上游原版 Ubuntu 说明文档未改动。
+
 # Ubuntu for OnePlus Pad 2 Pro
 
 在一加平板 2 Pro 上运行 Ubuntu Desktop 26.04，采用 GNOME 桌面与基于上游 Linux

@@ -1,3 +1,11 @@
+> [!NOTE]
+> **Debian 13 (`trixie`) arm64 fork**: This branch is built on top of [yzddmr6/onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline) to provide Debian 13 desktop images and build scripts for OnePlus Pad 2 Pro (`erhai`).
+> - Installation notes: [debian13/INSTALL.en.md](debian13/INSTALL.en.md) ([中文](debian13/INSTALL.md))
+> - Changes from upstream & release notes: [debian13/RELEASE_NOTES.md](debian13/RELEASE_NOTES.md)
+> - GitHub Actions build workflow: [.github/workflows/build-debian13.yml](.github/workflows/build-debian13.yml)
+>
+> The upstream Ubuntu README is preserved unmodified below.
+
 # Ubuntu for OnePlus Pad 2 Pro
 
 Run Ubuntu Desktop 26.04 with GNOME on the OnePlus Pad 2 Pro, using a device-adapted

@@ -200,12 +200,13 @@ test -d /mnt/vendor/persist/sensors/registry/registry
             'project_version': (REPO / 'packaging/VERSION').read_text().strip(),
             'serial': self.args.serial,
             'rootfs_sha256': manifest['rootfs_sha256'],
+            'hostname': self.args.hostname,
             'prepared_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'partition_layout': 'existing linux_rootfs and linux_data; GPT unchanged'}
         marker = self.work / 'installation.json'
         if self.args.resume_prepare:
             staged = json.loads(marker.read_text())
-            if any(staged[k] != identity[k] for k in ('serial', 'rootfs_sha256', 'project_version')):
+            if any(staged.get(k) != identity[k] for k in ('serial', 'rootfs_sha256', 'project_version', 'hostname')):
                 raise RuntimeError('Staged root belongs to different installation inputs')
         else:
             marker.write_text(json.dumps(identity, indent=2) + '\n')
@@ -227,7 +228,7 @@ test -d /mnt/vendor/persist/sensors/registry/registry
                           'bash', '/prepare', str(plan['partitions']['linux_rootfs']['bytes']),
                           str(plan['partitions']['linux_data']['bytes']),
                           f'{os.getuid()}:{os.getgid()}', str(self.args.test_recovery),
-                          str(int(self.args.resume_prepare))], 1800)
+                          str(int(self.args.resume_prepare)), self.args.hostname], 1800)
             except BaseException:
                 subprocess.run(['docker', 'rm', '-f', container], capture_output=True)
                 raise
@@ -369,10 +370,14 @@ def main():
     parser.add_argument('--erase-linux', action='store_true', help='Permit replacing Linux root and user data')
     parser.add_argument('--resume-prepare', action='store_true',
                         help='Continue the same extracted private root after a pre-image preparation failure')
+    parser.add_argument('--hostname', default='erhai',
+                        help='Hostname written to /etc/hostname and /etc/hosts (default: erhai)')
     parser.add_argument('--test-recovery', type=int, default=0,
                         help='Developer validation: first-boot timeout in seconds (300–1800); '
                              'requires diagnostic access to disarm after verification')
     args = parser.parse_args()
+    if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', args.hostname):
+        parser.error('Invalid hostname')
     if not re.fullmatch(r'[A-Za-z0-9_-]+', args.serial):
         parser.error('Invalid device serial')
     if args.test_recovery and not 300 <= args.test_recovery <= 1800:

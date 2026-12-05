@@ -1,0 +1,431 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: Build Debian 13 (erhai)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag / version label (e.g. debian13-v1.0.2; defaults to packaging/VERSION)'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Publish GitHub Release with rootfs.squashfs, manifest.json, debs tarball and SHA256SUMS'
+        type: boolean
+        required: false
+        default: false
+  push:
+    tags:
+      - 'debian13-*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-debian13-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reusable-debs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch reusable official erhai debs
+        run: python3 debian13/fetch-official-debs.py out/debian13/reusable-debs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-reusable
+          path: out/debian13/reusable-debs/*.deb
+          retention-days: 3
+
+  erhai-meta:
+    runs-on: ubuntu-24.04
+    needs: [reusable-debs]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-reusable
+          path: out/debian13/reusable-debs
+      - name: Build erhai-audio, erhai-device-support and erhai-settings
+        run: |
+          mkdir -p out/debian13/erhai-meta
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            debian:trixie \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y --no-install-recommends python3 dpkg-dev xz-utils
+              bash /repo/debian13/build-erhai-meta.sh
+            '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-erhai-meta
+          path: out/debian13/erhai-meta/*.deb
+          retention-days: 3
+
+  iris-vaapi:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build erhai-iris-vaapi
+        run: |
+          mkdir -p out/debian13/iris-vaapi
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-iris-vaapi.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-iris-vaapi
+          path: out/debian13/iris-vaapi/erhai-iris-vaapi_*_arm64.deb
+          retention-days: 3
+
+  sensors:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build erhai-sensors
+        run: |
+          mkdir -p out/debian13/sensors
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-sensors.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-sensors
+          path: out/debian13/sensors/erhai-sensors_*_arm64.deb
+          retention-days: 3
+
+  mesa:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Free disk space on arm64 runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build Mesa 26.2.6
+        run: |
+          mkdir -p out/debian13/mesa
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-mesa.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-mesa
+          path: out/debian13/mesa/*_arm64.deb
+          retention-days: 3
+
+  mutter:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build mutter 48.7
+        run: |
+          mkdir -p out/debian13/gnome48
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-mutter.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-mutter
+          path: |
+            out/debian13/gnome48/*.deb
+            !out/debian13/gnome48/*-dbgsym_*.deb
+          retention-days: 3
+
+  gnome-shell:
+    runs-on: ubuntu-24.04-arm
+    needs: [mutter]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-mutter
+          path: out/debian13/gnome48
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build gnome-shell 48.7
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-gnome-shell.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-gnome-shell
+          path: |
+            out/debian13/gnome48/gnome-shell_*.deb
+            out/debian13/gnome48/gnome-shell-common_*.deb
+            out/debian13/gnome48/gnome-shell-extension-prefs_*.deb
+          retention-days: 3
+
+  gsd:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build gnome-settings-daemon 48.1
+        run: |
+          mkdir -p out/debian13/gnome48
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-gsd.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-gsd
+          path: |
+            out/debian13/gnome48/*.deb
+            !out/debian13/gnome48/*-dbgsym_*.deb
+          retention-days: 3
+
+  gcc:
+    runs-on: ubuntu-24.04-arm
+    needs: [gsd]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-gsd
+          path: out/debian13/gnome48
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build gnome-control-center 48.4
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-gcc.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-gcc
+          path: |
+            out/debian13/gnome48/gnome-control-center_*.deb
+            out/debian13/gnome48/gnome-control-center-data_*.deb
+            out/debian13/gnome48/gnome-control-center-dev_*.deb
+          retention-days: 3
+
+  ibus:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build erhai-deb13-arm64 image
+        run: docker build -f debian13/Dockerfile.arm64 -t erhai-deb13-arm64 .
+      - name: Build ibus 1.5.32
+        run: |
+          mkdir -p out/debian13/gnome48
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            erhai-deb13-arm64 \
+            bash /repo/debian13/build-ibus.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-ibus
+          path: out/debian13/gnome48/*.deb
+          retention-days: 3
+
+  rootfs:
+    runs-on: ubuntu-24.04-arm
+    needs:
+      - reusable-debs
+      - erhai-meta
+      - iris-vaapi
+      - sensors
+      - mesa
+      - mutter
+      - gnome-shell
+      - gsd
+      - gcc
+      - ibus
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Free disk space on arm64 runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-reusable
+          path: out/debian13/reusable-debs
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-erhai-meta
+          path: out/debian13/erhai-meta
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-iris-vaapi
+          path: out/debian13/iris-vaapi
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-sensors
+          path: out/debian13/sensors
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-mesa
+          path: out/debian13/mesa
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-mutter
+          path: out/debian13/gnome48
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-gnome-shell
+          path: out/debian13/gnome48
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-gsd
+          path: out/debian13/gnome48
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-gcc
+          path: out/debian13/gnome48
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-ibus
+          path: out/debian13/gnome48
+
+      - name: Assemble Debian 13 arm64 rootfs.squashfs
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/out/debian13:/out" \
+            debian:trixie \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+              apt-get update -qq
+              apt-get install -y --no-install-recommends \
+                ca-certificates mmdebstrap squashfs-tools dpkg-dev arch-test
+              bash /repo/debian13/build-rootfs.sh
+            '
+
+      - name: Stage release assets and SHA256SUMS
+        id: stage
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="debian13-v$(tr -d '[:space:]' < packaging/VERSION)"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          REL="out/release"
+          mkdir -p "$REL"
+          cp out/debian13/manifest.json "$REL/manifest.json"
+          cp out/debian13/rootfs-packages.txt "$REL/${TAG}-packages.txt"
+          tar -czf "$REL/${TAG}-debs.tar.gz" -C out/debian13 apt-repo
+
+          # Split rootfs.squashfs into 1900 MiB parts only if it exceeds GitHub's 2 GiB release limit
+          MAX_BYTES=$((1900 * 1024 * 1024))
+          ROOTFS_BYTES=$(stat -c '%s' out/debian13/rootfs.squashfs)
+          if (( ROOTFS_BYTES > MAX_BYTES )); then
+            split -b 1900M -d -a 1 out/debian13/rootfs.squashfs "$REL/${TAG}-rootfs.squashfs.part"
+            rm -f out/debian13/rootfs.squashfs
+          else
+            mv out/debian13/rootfs.squashfs "$REL/${TAG}-rootfs.squashfs"
+          fi
+
+          (cd "$REL" && sha256sum * > SHA256SUMS)
+          ls -lh "$REL"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debian13-release-${{ steps.stage.outputs.tag }}
+          path: out/release/*
+          retention-days: 14
+
+      - name: Build release notes
+        if: github.ref_type == 'tag' || inputs.publish_release == true
+        run: |
+          TAG="${{ steps.stage.outputs.tag }}"
+          NOTES="out/release-notes.md"
+          : > "$NOTES"
+
+          # 1. Include annotated tag message if present
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG_MSG=$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d')
+            if [[ -n "$TAG_MSG" ]]; then
+              {
+                echo "## Release Highlights"
+                echo ""
+                git tag -l --format='%(contents)' "$TAG"
+                echo ""
+              } >> "$NOTES"
+            fi
+          fi
+
+          # 2. Include per-tag notes if present, otherwise debian13/RELEASE_NOTES.md
+          if [[ -f "debian13/releases/${TAG}.md" ]]; then
+            cat "debian13/releases/${TAG}.md" >> "$NOTES"
+          elif [[ -f "debian13/RELEASE_NOTES.md" ]]; then
+            cat "debian13/RELEASE_NOTES.md" >> "$NOTES"
+          fi
+
+          # 3. Append commits since previous debian13-* tag
+          PREV_TAG=$(git tag --list 'debian13-*' --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
+          if [[ -n "$PREV_TAG" ]]; then
+            COMMITS=$(git log --oneline "${PREV_TAG}..HEAD" || true)
+            if [[ -n "$COMMITS" ]]; then
+              {
+                echo ""
+                echo "## Commits since \`${PREV_TAG}\`"
+                echo ""
+                echo '```text'
+                echo "$COMMITS"
+                echo '```'
+              } >> "$NOTES"
+            fi
+          fi
+
+          # 4. Append SHA256SUMS
+          {
+            echo ""
+            echo "## SHA256SUMS"
+            echo ""
+            echo '```text'
+            cat out/release/SHA256SUMS
+            echo '```'
+          } >> "$NOTES"
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.stage.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/release/* --clobber
+            gh release edit "$TAG" --notes-file out/release-notes.md
+          else
+            gh release create "$TAG" out/release/* \
+              --title "$TAG" \
+              --notes-file out/release-notes.md
+          fi

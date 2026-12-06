@@ -107,12 +107,13 @@ EOF
 
 chroot "$ROOT" apt-get update
 
-# Install coherent PipeWire 1.6 + WirePlumber 0.5.12 audio stack from trixie-backports
+# Install coherent PipeWire 1.6 + WirePlumber 0.5.12 audio and libcamera 0.7 camera stack from trixie-backports
 chroot "$ROOT" apt-get install -y --no-install-recommends \
     -t trixie-backports \
     wireplumber libwireplumber-0.5-0 \
     pipewire pipewire-audio pipewire-alsa pipewire-pulse \
-    gstreamer1.0-pipewire libspa-0.2-bluetooth
+    gstreamer1.0-pipewire libspa-0.2-bluetooth \
+    libspa-0.2-libcamera libcamera0.7 libcamera-ipa gstreamer1.0-libcamera
 
 chroot "$ROOT" apt-get install -y --allow-downgrades \
     gnome-core gdm3 gnome-initial-setup network-manager network-manager-gnome \

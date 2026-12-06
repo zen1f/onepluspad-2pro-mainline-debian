@@ -1,12 +1,17 @@
-# Debian 13 (trixie) arm64 for OnePlus Pad 2 Pro (`erhai`) — `debian13-v1.0.2-1`
+# Debian 13 (trixie) arm64 for OnePlus Pad 2 Pro (`erhai`) — `debian13-v1.0.2-2`
 
-基于上游 [yzddmr6/onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline)（`v1.0.2` / `c028588`）构建的 **Debian 13 (`trixie`) arm64** 桌面镜像（修订版 `-1`）。原仓库 Ubuntu 26.04 构建入口与版本锁保持未改动。
+基于上游 [yzddmr6/onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline)（`v1.0.2` / `c028588`）构建的 **Debian 13 (`trixie`) arm64** 桌面镜像（修订版 `-2`）。原仓库 Ubuntu 26.04 构建入口与版本锁保持未改动。
+
+## 相对 `debian13-v1.0.2-1` 的修复
+
+- **摄像头（`build-rootfs.sh`）**：从 `trixie-backports` 补充安装 `libspa-0.2-libcamera`、`libcamera0.7`、`libcamera-ipa`、`gstreamer1.0-libcamera`，修复 PipeWire 缺少 `api.libcamera.enum.manager` 及 `trixie/main` `libcamera 0.4` 与 `erhai-device-support` 的 SoftISP 调优文件（`sc820cs.yaml` / `sc1300cs.yaml`）不兼容导致前后摄无法使用的问题。
+- **自动亮度（`build-gsd.sh`）**：为 GNOME 48.1 `gsd-power` 曲线模式新增 Android 风格的 Gamma 幂曲线缩放（`ambient_curve_gamma`，持久化至 `$XDG_STATE_HOME/gsd-power/ambient-curve-gamma`），保留用户手动亮度调整；同时新增 200 ms 按需收敛定时器（`ambient_settle_id`），修复环境光骤降到稳态 `0.0 lux` 时 EWMA 卡在高位不自动变暗的问题，并在 `idle-dim`、熄屏、传感器释放、代理退出及手动调光时自动取消定时器。
 
 ## 相对上游 Ubuntu 26.04 的主要改动
 
 ### 1. 基础系统与软件包
 - 基础系统切换为 Debian 13 (`trixie`) + `trixie-backports`（`mmdebstrap` 生成），不含 Snap。
-- 音频栈使用 `trixie-backports` 的 PipeWire 1.6 + WirePlumber 0.5.12，`erhai-audio` 放宽 `wireplumber` 依赖下限至 `>= 0.5.8`。
+- 音频与摄像头栈使用 `trixie-backports` 的 PipeWire 1.6 + WirePlumber 0.5.12 + libcamera 0.7（含 `libspa-0.2-libcamera`、`libcamera-ipa`、`gstreamer1.0-libcamera`），`erhai-audio` 放宽 `wireplumber` 依赖下限至 `>= 0.5.8`。
 - 电源配置服务由 `power-profiles-daemon` 替代 `tuned-ppd`；预装 `rtkit` 并默认开启 Mutter `experimental-features`（`scale-monitor-framebuffer`、`xwayland-native-scaling`、`variable-refresh-rate`）以保障 120Hz 流畅度。
 - 通过 `/etc/apt/preferences.d/erhai-deb13-hold` 锁定全部自编定制包，防止常规 `apt upgrade` 覆盖。
 - 直接复用上游发行版无关的内核（`erhai-kernel*`）、固件（`erhai-firmware`、`erhai-npu-firmware`）、NPU 运行库和视频默认配置包。
@@ -18,7 +23,7 @@
 - **GNOME 48 桌面栈**（移植上游平板补丁到 Debian 13 原生版本）：
   - `mutter 48.7`（`native-release-power-save-onscreens-in-dispose`、`ignore-cancelled-touch-grabs` 适配 `touch_surface` 字段）
   - `gnome-shell 48.7`（`external-touch-output`、`lock-reply-when-shown`、`osk-null-event-actor`、`screenshield-lock-before-sleep`）
-  - `gnome-settings-daemon 48.1`（平板电源键锁屏、亮度与传感器相关补丁）
+  - `gnome-settings-daemon 48.1`（平板电源键锁屏、环境光绝对曲线、手动亮度 Gamma 持久化与 0 lux 平滑收敛定时器）
   - `gnome-control-center 48.4`（关于页移植作者信息、电源键锁屏选项）
   - `ibus 1.5.32-2`（`engineproxy-cancel-use-after-free` 补丁）
 - **蓝牙地址服务**：`erhai-bt-address` 增加 Python 3.13 `AF_BLUETOOTH` 绑定兼容回退。
@@ -48,15 +53,20 @@
 
 ---
 
-# English (`debian13-v1.0.2-1`)
+# English (`debian13-v1.0.2-2`)
 
-Debian 13 (`trixie`) arm64 desktop image built on top of [yzddmr6/onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline) (`v1.0.2` / `c028588`, Debian revision `-1`). Upstream Ubuntu 26.04 build entry points and version locks remain untouched.
+Debian 13 (`trixie`) arm64 desktop image built on top of [yzddmr6/onepluspad-2pro-mainline](https://github.com/yzddmr6/onepluspad-2pro-mainline) (`v1.0.2` / `c028588`, Debian revision `-2`). Upstream Ubuntu 26.04 build entry points and version locks remain untouched.
+
+## Fixes Since `debian13-v1.0.2-1`
+
+- **Cameras (`build-rootfs.sh`)**: Install `libspa-0.2-libcamera`, `libcamera0.7`, `libcamera-ipa`, and `gstreamer1.0-libcamera` from `trixie-backports`, fixing missing `api.libcamera.enum.manager` in WirePlumber and SoftISP incompatibility between `trixie/main`'s `libcamera 0.4` and the `sc820cs.yaml` / `sc1300cs.yaml` tuning files in `erhai-device-support`.
+- **Automatic brightness (`build-gsd.sh`)**: Add Android-style Gamma curve scaling (`ambient_curve_gamma`, persisted to `$XDG_STATE_HOME/gsd-power/ambient-curve-gamma`) to GSD 48.1 so manual brightness adjustments survive subsequent ambient-light updates and restarts; add an on-demand 200 ms settle timer (`ambient_settle_id`) so EWMA converges smoothly when the light sensor settles at `0.0 lux`, with guards for `idle-dim`, blanking, sensor release, proxy vanish, and manual adjustments.
 
 ## Changes Relative to Upstream Ubuntu 26.04
 
 ### 1. Base System & Packages
 - Base OS switched to Debian 13 (`trixie`) + `trixie-backports` via `mmdebstrap`, with no Snap.
-- Audio stack uses PipeWire 1.6 + WirePlumber 0.5.12 from `trixie-backports`; `erhai-audio` relaxes its `wireplumber` dependency to `>= 0.5.8`.
+- Audio and camera stack uses PipeWire 1.6 + WirePlumber 0.5.12 + libcamera 0.7 (`libspa-0.2-libcamera`, `libcamera-ipa`, `gstreamer1.0-libcamera`) from `trixie-backports`; `erhai-audio` relaxes its `wireplumber` dependency to `>= 0.5.8`.
 - Power profiles daemon switched from `tuned-ppd` to `power-profiles-daemon`; preinstalled `rtkit` and enabled Mutter `experimental-features` (`scale-monitor-framebuffer`, `xwayland-native-scaling`, `variable-refresh-rate`) for smooth 120 Hz rendering.
 - Pinned all custom rebuilt packages in `/etc/apt/preferences.d/erhai-deb13-hold` so `apt upgrade` does not overwrite them.
 - Distro-independent upstream packages are reused directly: `erhai-kernel*`, `erhai-firmware`, `erhai-npu-firmware`, NPU runtime/demo, and `erhai-video-defaults`.
@@ -68,7 +78,7 @@ Debian 13 (`trixie`) arm64 desktop image built on top of [yzddmr6/onepluspad-2pr
 - **GNOME 48 stack** (upstream tablet patches ported to Debian 13 versions):
   - `mutter 48.7` (`native-release-power-save-onscreens-in-dispose`, `ignore-cancelled-touch-grabs` adapted for `touch_surface`)
   - `gnome-shell 48.7` (`external-touch-output`, `lock-reply-when-shown`, `osk-null-event-actor`, `screenshield-lock-before-sleep`)
-  - `gnome-settings-daemon 48.1` (power-button lock, backlight and sensor patches)
+  - `gnome-settings-daemon 48.1` (power-button lock, ambient brightness curve, persisted manual Gamma scaling, and 0-lux EWMA settle timer)
   - `gnome-control-center 48.4` (port author on About page, power-button lock option)
   - `ibus 1.5.32-2` (`engineproxy-cancel-use-after-free` patch)
 - **Bluetooth address service**: `erhai-bt-address` adds a Python 3.13 `AF_BLUETOOTH` bind compatibility fallback.
